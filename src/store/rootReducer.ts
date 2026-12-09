@@ -1,14 +1,17 @@
 import { combineReducers } from '@reduxjs/toolkit';
 
-// Every teammate registers their slice here with ONE line, e.g.
-//   dashboard: dashboardReducer,   (Member 3)
-//   profile: profileReducer,       (Member 4)
-//   preferences: preferencesReducer, (Member 5)
-//   native: nativeReducer,         (Member 6)
+import dashboardReducer from '@/reducers/dashboardReducer';
+import nativeReducer from '@/reducers/nativeReducer';
+import preferencesReducer from '@/reducers/preferencesReducer';
+import profileReducer from '@/reducers/profileReducer';
+
+// ONE line per feature. Key name = the name used in useAppSelector((s) => s.<key>)
 const appReducer = combineReducers({
-  // Temporary placeholder so combineReducers is not empty.
-  // Removed when feature/auth-redux adds the auth slice.
-  app: (state: { ready: boolean } = { ready: true }) => state,
+  app: (state: { ready: boolean } = { ready: true }) => state, // placeholder: Leader removes it when the auth slice is added
+  dashboard: dashboardReducer,     // Member 3
+  profile: profileReducer,         // Member 4
+  preferences: preferencesReducer, // Member 5
+  native: nativeReducer,           // Member 6
 });
 
 export default appReducer;
