@@ -1,14 +1,28 @@
 import { useEffect, useState } from "react";
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { useDispatch, useSelector } from "react-redux"; // REDUX
 import { handleLogout } from "../../business/auth"; // LOGOUT
 import { useAppColors } from "../../hooks/use-app-colors"; // DARK MODE
+import { RootState } from "../../store"; // REDUX
+import { fetchSummaryRequest } from "../../store/dashboardReducer"; // REDUX
 
 export default function Dashboard() {
-  // State demo: values that change live on the dashboard
-  const [balance, setBalance] = useState(1500);
+  const dispatch = useDispatch(); // REDUX
+  const { data, loading, error } = useSelector((s: RootState) => s.dashboard); // REDUX
+
+  // useState: local UI only
+  const [adjust, setAdjust] = useState(0);
   const [hidden, setHidden] = useState(false);
   const [now, setNow] = useState(new Date());
   const colors = useAppColors(); // DARK MODE
+
+  // Balance = value from Supabase + the local +/- adjustment
+  const balance = (data?.balance ?? 0) + adjust; // REDUX
+
+  // useEffect: triggers the fetch when the screen loads
+  useEffect(() => {
+    dispatch(fetchSummaryRequest()); // REDUX
+  }, [dispatch]);
 
   // Live clock updates every second
   useEffect(() => {
@@ -29,6 +43,9 @@ export default function Dashboard() {
       </View>
       <Text style={[styles.clock, { color: colors.muted }]}>{now.toLocaleTimeString()}</Text>{/* DARK MODE */}
 
+      {loading && <Text style={{ color: colors.muted }}>Loading summary...</Text>}{/* REDUX */}
+      {error && <Text style={styles.errorText}>{error}</Text>}{/* REDUX */}
+
       {/* Balance widget */}
       <View style={[styles.card, { backgroundColor: colors.card }]}>{/* DARK MODE */}
         <Text style={[styles.cardLabel, { color: colors.muted }]}>Wallet Balance</Text>{/* DARK MODE */}
@@ -36,12 +53,12 @@ export default function Dashboard() {
           {hidden ? "₱ ••••••" : `₱ ${balance.toFixed(2)}`}
         </Text>
         <View style={styles.row}>
-          <TouchableOpacity style={styles.btn} onPress={() => setBalance(balance + 100)}>
+          <TouchableOpacity style={styles.btn} onPress={() => setAdjust(adjust + 100)}>
             <Text style={styles.btnText}>+ ₱100</Text>
           </TouchableOpacity>
           <TouchableOpacity
             style={styles.btn}
-            onPress={() => setBalance(Math.max(0, balance - 100))}
+            onPress={() => setAdjust(Math.max(-(data?.balance ?? 0), adjust - 100))}
           >
             <Text style={styles.btnText}>- ₱100</Text>
           </TouchableOpacity>
@@ -55,11 +72,11 @@ export default function Dashboard() {
       <View style={styles.row}>
         <View style={[styles.smallCard, { backgroundColor: colors.card }]}>{/* DARK MODE */}
           <Text style={[styles.cardLabel, { color: colors.muted }]}>Spent Today</Text>{/* DARK MODE */}
-          <Text style={[styles.value, { color: colors.text }]}>₱ 250</Text>{/* DARK MODE */}
+          <Text style={[styles.value, { color: colors.text }]}>₱ {data?.spent_today ?? 0}</Text>{/* DARK MODE */}
         </View>
         <View style={[styles.smallCard, { backgroundColor: colors.card }]}>{/* DARK MODE */}
           <Text style={[styles.cardLabel, { color: colors.muted }]}>Savings</Text>{/* DARK MODE */}
-          <Text style={[styles.value, { color: colors.text }]}>₱ 600</Text>{/* DARK MODE */}
+          <Text style={[styles.value, { color: colors.text }]}>₱ {data?.savings ?? 0}</Text>{/* DARK MODE */}
         </View>
       </View>
     </ScrollView>
@@ -73,6 +90,7 @@ const styles = StyleSheet.create({
   container: { padding: 20, gap: 16, backgroundColor: "#ffffff", flexGrow: 1 },
   greeting: { fontSize: 24, fontWeight: "700", color: "#0f172a" },
   clock: { color: "#64748b", fontSize: 14 },
+  errorText: { color: "#dc2626", fontSize: 14 },
   card: { backgroundColor: "#f1f5f9", borderRadius: 16, padding: 20, gap: 10 },
   smallCard: { flex: 1, backgroundColor: "#f1f5f9", borderRadius: 16, padding: 16, gap: 6 },
   cardLabel: { color: "#64748b", fontSize: 13 },
