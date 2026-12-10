@@ -12,7 +12,7 @@ function showMessage(title: string, message: string) {
   } else {
     Alert.alert(title, message);
   }
-}
+}   
 
 export default function Profile() {
   const [profile, setProfile] = useState<ProfileData | null>(null);
