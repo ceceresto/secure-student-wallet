@@ -1,14 +1,20 @@
-import { handleForgetPin, isValidPin } from '@/business/auth';
+import { isValidPin } from '@/business/auth';
 import { SecureInput } from '@/components/SecureInput';
-import { usePreferences } from '@/hooks/use-preferences'; // BIOMETRIC 
-import { notify } from '@/services/notifications'; // NOTIFICATIONS
-import { getPin, saveAuthToken, savePin } from '@/services/secureStorage';
-import * as LocalAuthentication from 'expo-local-authentication'; // BIOMETRIC
+import { usePreferences } from '@/hooks/use-preferences';
+import { notify } from '@/services/notifications';
+import {
+  biometricLoginRequest,
+  checkPinRequest,
+  clearError,
+  forgetPinRequest,
+  loginRequest,
+  setupPinRequest,
+} from '@/store/authSlice';
+import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Alert, Platform, Pressable, StyleSheet, Text, View } from 'react-native'; // BIOMETRIC
+import { ActivityIndicator, Alert, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
-// BIOMETRIC
 function showMessage(title: string, message: string) {
   if (Platform.OS === 'web') {
     window.alert(`${title}\n${message}`);
@@ -18,66 +24,54 @@ function showMessage(title: string, message: string) {
 }
 
 export default function Login() {
-  const [pin, setPin] = useState('');
-  const [mode, setMode] = useState<'setup' | 'login'>('setup');
-  const [existingPin, setExistingPin] = useState<string | null>(null);
-  const { prefs } = usePreferences(); // BIOMETRIC + NOTIFICATIONS
+  const [pin, setPin] = useState(''); // useState: local form value only
+  const dispatch = useAppDispatch();
+  const auth = useAppSelector((state) => state.auth);
+  const { prefs } = usePreferences();
+  const mode = auth.hasPin ? 'login' : 'setup';
 
-
+  // useEffect: ask the saga whether a PIN already exists.
+  // Runs again after logout / forgot PIN because Redux is reset.
   useEffect(() => {
-    getPin().then((stored) => {
-      if (stored) {
-        setExistingPin(stored);
-        setMode('login');
-      }
-    });
-  }, []);
-  
-   // BIOMETRIC: fingerprint / Face ID unlock
-  async function handleBiometric() {
-    const hasHardware = await LocalAuthentication.hasHardwareAsync();
-    const enrolled = await LocalAuthentication.isEnrolledAsync();
-    if (!hasHardware || !enrolled) {
-      showMessage('Not available', 'Biometrics are not set up on this device. Use your PIN.');
-      return;
+    if (!auth.initialized) dispatch(checkPinRequest());
+  }, [auth.initialized, dispatch]);
+
+  // useEffect: show errors that the saga put in Redux, then clear them.
+  useEffect(() => {
+    if (auth.error) {
+      showMessage('Sign-in failed', auth.error);
+      dispatch(clearError());
     }
-    const result = await LocalAuthentication.authenticateAsync({
-      promptMessage: 'Unlock your wallet',
-      fallbackLabel: 'Use PIN',
-    });
-    if (result.success) {
-      await saveAuthToken('demo-token-' + Date.now());
-      await notify(prefs.notificationsEnabled, 'Welcome back', 'You are signed in.'); // NOTIFICATIONS
+  }, [auth.error, dispatch]);
+
+  // useEffect: once Redux says we are signed in, go to the app.
+  useEffect(() => {
+    if (auth.isAuthenticated) {
+      notify(prefs.notificationsEnabled, 'Signed in', 'Welcome to your Secure Student Wallet.');
       router.replace('/dashboard');
     }
-  }
+  }, [auth.isAuthenticated, prefs.notificationsEnabled]);
 
-  async function handleSubmit() {
+  function handleSubmit() {
     if (!isValidPin(pin)) {
-      Alert.alert('Invalid PIN', 'PIN must be 4–6 digits.');
+      showMessage('Invalid PIN', 'PIN must be 4–6 digits.');
       return;
     }
-
-    if (mode === 'setup') {
-      await savePin(pin);
-      await saveAuthToken('demo-token-' + Date.now());
-      router.replace('/dashboard');
-      return;
-    }
-
-    if (pin === existingPin) {
-      await saveAuthToken('demo-token-' + Date.now());
-      router.replace('/dashboard');
-    } else {
-      Alert.alert('Incorrect PIN', 'Please try again.');
-    }
+    dispatch(mode === 'setup' ? setupPinRequest(pin) : loginRequest(pin));
+    setPin('');
   }
 
-  async function handleReset() {
-    await handleForgetPin();
-    setExistingPin(null);
-    setMode('setup');
+  function handleReset() {
+    dispatch(forgetPinRequest());
     setPin('');
+  }
+
+  if (!auth.initialized) {
+    return (
+      <View style={styles.container}>
+        <ActivityIndicator size="large" color="#2563eb" />
+      </View>
+    );
   }
 
   return (
@@ -86,25 +80,28 @@ export default function Login() {
         {mode === 'setup' ? 'Create your PIN' : 'Enter your PIN'}
       </Text>
       <SecureInput value={pin} onChangeText={setPin} maxLength={6} />
-      <Pressable style={styles.button} onPress={handleSubmit}>
-        <Text style={styles.buttonText}>
-          {mode === 'setup' ? 'Set PIN' : 'Login'}
-        </Text>
+      <Pressable
+        style={[styles.button, auth.loading && styles.disabled]}
+        onPress={handleSubmit}
+        disabled={auth.loading}>
+        <Text style={styles.buttonText}>{mode === 'setup' ? 'Set PIN' : 'Login'}</Text>
       </Pressable>
 
-          {/* NEW: only shows when Biometric login is ON in Preferences */}
+      {/* Only shows when Biometric login is ON in Preferences */}
       {mode === 'login' && prefs.biometricEnabled && (
-        <Pressable style={styles.bioButton} onPress={handleBiometric}>
+        <Pressable
+          style={[styles.bioButton, auth.loading && styles.disabled]}
+          onPress={() => dispatch(biometricLoginRequest())}
+          disabled={auth.loading}>
           <Text style={styles.bioText}>Use fingerprint / Face ID</Text>
         </Pressable>
       )}
 
       {mode === 'login' && (
-        <Pressable style={styles.linkButton} onPress={handleReset}>
+        <Pressable style={styles.linkButton} onPress={handleReset} disabled={auth.loading}>
           <Text style={styles.linkText}>Forgot PIN? Create a new one</Text>
         </Pressable>
       )}
-
     </View>
   );
 }
@@ -114,8 +111,9 @@ const styles = StyleSheet.create({
   title: { fontSize: 20, fontWeight: '600' },
   button: { backgroundColor: '#2563eb', padding: 14, borderRadius: 8, width: '100%' },
   buttonText: { color: 'white', textAlign: 'center', fontWeight: '600' },
-  bioButton: { padding: 14, borderRadius: 8, width: '100%', borderWidth: 1, borderColor: '#2563eb' }, // BIOMETRIC
-  bioText: { color: '#2563eb', textAlign: 'center', fontWeight: '600' }, // BIOMETRIC
+  bioButton: { padding: 14, borderRadius: 8, width: '100%', borderWidth: 1, borderColor: '#2563eb' },
+  bioText: { color: '#2563eb', textAlign: 'center', fontWeight: '600' },
   linkButton: { padding: 8 },
   linkText: { color: '#2563eb', textAlign: 'center', fontSize: 13 },
+  disabled: { opacity: 0.6 },
 });

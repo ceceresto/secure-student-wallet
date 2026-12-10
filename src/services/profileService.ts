@@ -1,41 +1,32 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { ProfileData } from '../business/profileStorage';
 import { supabase } from './supabaseClient';
+import { requireUserId } from './supabaseSession';
 
-const TABLE = 'profiles';
-const USER_ID_KEY = 'user_id';
+export type Profile = { name: string; course: string; year: string };
 
-// Stand-in: swap for the group's shared user id once the leader decides
-export async function getUserId(): Promise<string> {
-  let id = await AsyncStorage.getItem(USER_ID_KEY);
-  if (!id) {
-    id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-    await AsyncStorage.setItem(USER_ID_KEY, id);
-  }
-  return id;
-}
-
-export async function fetchProfileRemote(userId: string): Promise<ProfileData | null> {
+export async function fetchProfile(): Promise<Profile | null> {
+  const userId = await requireUserId();
   const { data, error } = await supabase
-    .from(TABLE)
+    .from('profiles')
     .select('name, course, year')
     .eq('user_id', userId)
     .maybeSingle();
-  if (error) throw error;
+  if (error) throw new Error(error.message);
   return data;
 }
 
-export async function saveProfileRemote(userId: string, profile: ProfileData): Promise<ProfileData> {
-  const { data, error } = await supabase
-    .from(TABLE)
-    .upsert({ user_id: userId, ...profile, updated_at: new Date().toISOString() })
-    .select('name, course, year')
-    .single();
-  if (error) throw error;
-  return data;
+export async function upsertProfile(profile: Profile): Promise<void> {
+  const userId = await requireUserId();
+  const { error } = await supabase
+    .from('profiles')
+    .upsert(
+      { user_id: userId, ...profile, updated_at: new Date().toISOString() },
+      { onConflict: 'user_id' }
+    );
+  if (error) throw new Error(error.message);
 }
 
-export async function deleteProfileRemote(userId: string): Promise<void> {
-  const { error } = await supabase.from(TABLE).delete().eq('user_id', userId);
-  if (error) throw error;
+export async function removeProfile(): Promise<void> {
+  const userId = await requireUserId();
+  const { error } = await supabase.from('profiles').delete().eq('user_id', userId);
+  if (error) throw new Error(error.message);
 }
