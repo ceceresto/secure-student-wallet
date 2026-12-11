@@ -1,20 +1,34 @@
 import { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import {
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 
 import { handleLogout } from '@/business/auth'; // LOGOUT
+import { applyMoneyAction, formatPeso, MoneyAction } from '@/business/money';
 import { ErrorMessage } from '@/components/error-message';
 import { LoadingIndicator } from '@/components/loading-indicator';
+import { Brand } from '@/constants/brand';
 import { useAppColors } from '@/hooks/use-app-colors'; // DARK MODE
 import { fetchSummaryRequest, saveSummaryRequest } from '@/store/dashboardSlice';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
+
+const QUICK_AMOUNTS = [100, 500, 1000];
 
 export default function Dashboard() {
   // useState: values that only matter on this screen
   const [hidden, setHidden] = useState(false);
   const [now, setNow] = useState(new Date());
+  const [amount, setAmount] = useState('');
+  const [formError, setFormError] = useState<string | null>(null);
   const colors = useAppColors(); // DARK MODE
   const dispatch = useAppDispatch();
-  const { summary, error } = useAppSelector((state) => state.dashboard);
+  const { summary, loading, saveStatus, error } = useAppSelector((state) => state.dashboard);
 
   const reload = () => dispatch(fetchSummaryRequest());
 
@@ -29,10 +43,17 @@ export default function Dashboard() {
     return () => clearInterval(id);
   }, []);
 
-  // Redux -> saga -> dashboardService -> Supabase
-  function changeBalance(amount: number) {
+  // Validate the typed amount, then Redux -> saga -> dashboardService -> Supabase
+  function submit(action: MoneyAction) {
     if (!summary) return;
-    dispatch(saveSummaryRequest({ ...summary, balance: Math.max(0, summary.balance + amount) }));
+    const result = applyMoneyAction(summary, action, amount);
+    if (!result.ok) {
+      setFormError(result.error);
+      return;
+    }
+    setFormError(null);
+    setAmount('');
+    dispatch(saveSummaryRequest(result.summary));
   }
 
   if (!summary) {
@@ -40,49 +61,114 @@ export default function Dashboard() {
     return <LoadingIndicator fullScreen message="Loading your wallet..." />;
   }
 
+  const dateText = now.toLocaleDateString(undefined, {
+    weekday: 'long',
+    month: 'long',
+    day: 'numeric',
+  });
+  const statusText =
+    saveStatus === 'saving' ? 'Saving…' : saveStatus === 'saved' ? 'All changes saved ✓' : ' ';
+
   return (
     <ScrollView
       style={{ backgroundColor: colors.screen }} // DARK MODE
       contentContainerStyle={[styles.container, { backgroundColor: colors.screen }]} // DARK MODE
-    >
+      keyboardShouldPersistTaps="handled"
+      refreshControl={<RefreshControl refreshing={loading} onRefresh={reload} tintColor={Brand.gold} />}>
       <View style={styles.headerRow}>
-        <Text style={[styles.greeting, { color: colors.text }]}>Welcome back 👋</Text>
+        <View style={styles.headerText}>
+          <Text style={[styles.greeting, { color: colors.text }]}>Welcome back 👋</Text>
+          <Text style={[styles.date, { color: colors.muted }]}>
+            {dateText} · {now.toLocaleTimeString()}
+          </Text>
+        </View>
         <TouchableOpacity style={styles.logoutBtn} onPress={handleLogout}>
           <Text style={styles.logoutText}>Logout</Text>
         </TouchableOpacity>
       </View>
-      <Text style={[styles.clock, { color: colors.muted }]}>{now.toLocaleTimeString()}</Text>
+
+      <Text style={[styles.status, { color: colors.muted }]}>{statusText}</Text>
 
       {error && <ErrorMessage message={error} onRetry={reload} />}
 
-      {/* Balance widget */}
-      <View style={[styles.card, { backgroundColor: colors.card }]}>
-        <Text style={[styles.cardLabel, { color: colors.muted }]}>Wallet Balance</Text>
-        <Text style={[styles.balance, { color: colors.text }]}>
-          {hidden ? '₱ ••••••' : `₱ ${summary.balance.toFixed(2)}`}
-        </Text>
-        <View style={styles.row}>
-          <TouchableOpacity style={styles.btn} onPress={() => changeBalance(100)}>
-            <Text style={styles.btnText}>+ ₱100</Text>
+      {/* Balance card */}
+      <View style={styles.hero}>
+        <View style={styles.heroTop}>
+          <Text style={styles.heroLabel}>Wallet Balance</Text>
+          <TouchableOpacity style={styles.eyeBtn} onPress={() => setHidden(!hidden)}>
+            <Text style={styles.eyeText}>{hidden ? 'Show' : 'Hide'}</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.btn} onPress={() => changeBalance(-100)}>
-            <Text style={styles.btnText}>- ₱100</Text>
+        </View>
+        <Text style={styles.heroBalance}>{hidden ? '₱ ••••••' : formatPeso(summary.balance)}</Text>
+        <View style={styles.accent} />
+      </View>
+
+      {/* Amount + actions */}
+      <View style={[styles.panel, { backgroundColor: colors.card }]}>
+        <Text style={[styles.panelLabel, { color: colors.muted }]}>Amount</Text>
+        <TextInput
+          style={[
+            styles.input,
+            {
+              borderColor: formError ? '#dc2626' : colors.inputBorder,
+              backgroundColor: colors.inputBackground,
+              color: colors.inputText,
+            },
+          ]}
+          placeholder="Enter amount (₱)"
+          placeholderTextColor={colors.placeholder}
+          keyboardType="decimal-pad"
+          value={amount}
+          onChangeText={(v) => {
+            setAmount(v);
+            setFormError(null);
+          }}
+        />
+        {formError && <Text style={styles.formError}>{formError}</Text>}
+
+        <View style={styles.chipRow}>
+          {QUICK_AMOUNTS.map((q) => (
+            <TouchableOpacity
+              key={q}
+              style={[styles.chip, { borderColor: Brand.gold }]}
+              onPress={() => {
+                setAmount(String(q));
+                setFormError(null);
+              }}>
+              <Text style={[styles.chipText, { color: colors.text }]}>₱{q}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+
+        <View style={styles.actionRow}>
+          <TouchableOpacity style={styles.addBtn} onPress={() => submit('add')}>
+            <Text style={styles.addText}>Add money</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.btnAlt} onPress={() => setHidden(!hidden)}>
-            <Text style={styles.btnText}>{hidden ? 'Show' : 'Hide'}</Text>
+          <TouchableOpacity style={styles.spendBtn} onPress={() => submit('spend')}>
+            <Text style={styles.spendText}>Spend</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.saveBtn, { borderColor: Brand.gold }]}
+            onPress={() => submit('save')}>
+            <Text style={[styles.saveText, { color: colors.text }]}>To savings</Text>
           </TouchableOpacity>
         </View>
       </View>
 
-      {/* Summary widgets */}
-      <View style={styles.row}>
-        <View style={[styles.smallCard, { backgroundColor: colors.card }]}>
-          <Text style={[styles.cardLabel, { color: colors.muted }]}>Spent Today</Text>
-          <Text style={[styles.value, { color: colors.text }]}>₱ {summary.spentToday}</Text>
+      {/* Summary cards */}
+      <Text style={[styles.sectionLabel, { color: colors.muted }]}>Summary</Text>
+      <View style={styles.statsRow}>
+        <View style={[styles.statCard, { backgroundColor: colors.card }]}>
+          <Text style={[styles.statLabel, { color: colors.muted }]}>Total spent</Text>
+          <Text style={[styles.statValue, { color: colors.text }]}>
+            {formatPeso(summary.spentToday)}
+          </Text>
         </View>
-        <View style={[styles.smallCard, { backgroundColor: colors.card }]}>
-          <Text style={[styles.cardLabel, { color: colors.muted }]}>Savings</Text>
-          <Text style={[styles.value, { color: colors.text }]}>₱ {summary.savings}</Text>
+        <View style={[styles.statCard, { backgroundColor: colors.card }]}>
+          <Text style={[styles.statLabel, { color: colors.muted }]}>Savings</Text>
+          <Text style={[styles.statValue, { color: colors.text }]}>
+            {formatPeso(summary.savings)}
+          </Text>
         </View>
       </View>
     </ScrollView>
@@ -90,19 +176,78 @@ export default function Dashboard() {
 }
 
 const styles = StyleSheet.create({
-  headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  logoutBtn: { backgroundColor: '#dc2626', paddingVertical: 8, paddingHorizontal: 12, borderRadius: 10 },
-  logoutText: { color: '#fff', fontWeight: '600', fontSize: 13 },
-  container: { padding: 20, gap: 16, backgroundColor: '#ffffff', flexGrow: 1 },
-  greeting: { fontSize: 24, fontWeight: '700', color: '#0f172a' },
-  clock: { color: '#64748b', fontSize: 14 },
-  card: { backgroundColor: '#f1f5f9', borderRadius: 16, padding: 20, gap: 10 },
-  smallCard: { flex: 1, backgroundColor: '#f1f5f9', borderRadius: 16, padding: 16, gap: 6 },
-  cardLabel: { color: '#64748b', fontSize: 13 },
-  balance: { color: '#0f172a', fontSize: 32, fontWeight: '800' },
-  value: { color: '#0f172a', fontSize: 20, fontWeight: '700' },
-  row: { flexDirection: 'row', gap: 10 },
-  btn: { backgroundColor: '#22c55e', paddingVertical: 10, paddingHorizontal: 14, borderRadius: 10 },
-  btnAlt: { backgroundColor: '#3b82f6', paddingVertical: 10, paddingHorizontal: 14, borderRadius: 10 },
-  btnText: { color: '#fff', fontWeight: '600' },
+  container: { padding: 20, gap: 14, flexGrow: 1 },
+  headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
+  headerText: { flex: 1, gap: 2 },
+  greeting: { fontSize: 24, fontWeight: '700' },
+  date: { fontSize: 13 },
+  status: { fontSize: 12, fontWeight: '600', minHeight: 16 },
+  logoutBtn: {
+    borderWidth: 1.5,
+    borderColor: '#dc2626',
+    paddingVertical: 8,
+    paddingHorizontal: 14,
+    borderRadius: 10,
+  },
+  logoutText: { color: '#dc2626', fontWeight: '700', fontSize: 13 },
+
+  hero: { backgroundColor: Brand.navy, borderRadius: 20, padding: 22, gap: 12, elevation: 4 },
+  heroTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  heroLabel: { color: Brand.mist, fontSize: 13, fontWeight: '600', letterSpacing: 0.5 },
+  eyeBtn: {
+    paddingVertical: 4,
+    paddingHorizontal: 12,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: Brand.mist,
+  },
+  eyeText: { color: Brand.white, fontSize: 12, fontWeight: '600' },
+  heroBalance: { color: Brand.white, fontSize: 36, fontWeight: '800' },
+  accent: { height: 3, width: 48, borderRadius: 2, backgroundColor: Brand.gold },
+
+  panel: { borderRadius: 16, padding: 16, gap: 10 },
+  panelLabel: { fontSize: 12, fontWeight: '700', letterSpacing: 0.8, textTransform: 'uppercase' },
+  input: { borderWidth: 1.5, borderRadius: 10, padding: 12, fontSize: 18, fontWeight: '600' },
+  formError: { color: '#dc2626', fontSize: 13, fontWeight: '600' },
+  chipRow: { flexDirection: 'row', gap: 8 },
+  chip: { borderWidth: 1.5, borderRadius: 999, paddingVertical: 6, paddingHorizontal: 14 },
+  chipText: { fontSize: 13, fontWeight: '700' },
+  actionRow: { flexDirection: 'row', gap: 8, marginTop: 4 },
+  addBtn: {
+    flex: 1,
+    backgroundColor: Brand.gold,
+    paddingVertical: 12,
+    borderRadius: 12,
+    alignItems: 'center',
+  },
+  addText: { color: Brand.navyDark, fontWeight: '700' },
+  spendBtn: {
+    flex: 1,
+    backgroundColor: Brand.navy,
+    paddingVertical: 12,
+    borderRadius: 12,
+    alignItems: 'center',
+  },
+  spendText: { color: Brand.white, fontWeight: '700' },
+  saveBtn: {
+    flex: 1,
+    borderWidth: 1.5,
+    paddingVertical: 12,
+    borderRadius: 12,
+    alignItems: 'center',
+  },
+  saveText: { fontWeight: '700' },
+
+  sectionLabel: { fontSize: 12, fontWeight: '700', letterSpacing: 0.8, textTransform: 'uppercase' },
+  statsRow: { flexDirection: 'row', gap: 12 },
+  statCard: {
+    flex: 1,
+    borderRadius: 16,
+    padding: 16,
+    gap: 6,
+    borderLeftWidth: 4,
+    borderLeftColor: Brand.gold,
+  },
+  statLabel: { fontSize: 13 },
+  statValue: { fontSize: 20, fontWeight: '700' },
 });

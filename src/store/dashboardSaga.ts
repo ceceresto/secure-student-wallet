@@ -9,7 +9,9 @@ import {
 import {
   fetchSummaryRequest,
   fetchSummarySuccess,
+  saveSummaryFailure,
   saveSummaryRequest,
+  saveSummarySuccess,
   summaryFailure,
 } from './dashboardSlice';
 
@@ -29,13 +31,14 @@ function* fetchWorker() {
 function* saveWorker(action: PayloadAction<DashboardSummary>) {
   try {
     yield call(saveDashboardSummary, action.payload);
+    yield put(saveSummarySuccess(action.payload));
   } catch (e) {
-    yield put(summaryFailure(errorMessage(e)));
+    yield put(saveSummaryFailure(errorMessage(e)));
   }
 }
 
 export function* watchDashboard() {
   yield takeLatest(fetchSummaryRequest.type, fetchWorker);
-  // takeLatest: if the user taps +100 quickly, only the final value is saved.
+  // takeLatest: if the user acts quickly, only the latest save is kept.
   yield takeLatest(saveSummaryRequest.type, saveWorker);
 }
