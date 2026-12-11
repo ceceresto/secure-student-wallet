@@ -1,4 +1,7 @@
-import { combineReducers } from '@reduxjs/toolkit';
+import { combineReducers, UnknownAction } from '@reduxjs/toolkit';
+
+import authReducer, { forgetPinSuccess, logoutSuccess } from './authSlice';
+import dashboardReducer from './dashboardSlice';
 
 // Every teammate registers their slice here with ONE line, e.g.
 //   dashboard: dashboardReducer,   (Member 3)
@@ -6,9 +9,20 @@ import { combineReducers } from '@reduxjs/toolkit';
 //   preferences: preferencesReducer, (Member 5)
 //   native: nativeReducer,         (Member 6)
 const appReducer = combineReducers({
-  // Temporary placeholder so combineReducers is not empty.
-  // Removed when feature/auth-redux adds the auth slice.
-  app: (state: { ready: boolean } = { ready: true }) => state,
+  auth: authReducer,
+  dashboard: dashboardReducer,
 });
 
-export default appReducer;
+// On logout (or "Forgot PIN") the whole Redux state is thrown away,
+// so the next user never sees the previous user's data.
+const rootReducer = (
+  state: ReturnType<typeof appReducer> | undefined,
+  action: UnknownAction
+) => {
+  if (logoutSuccess.match(action) || forgetPinSuccess.match(action)) {
+    return appReducer(undefined, action);
+  }
+  return appReducer(state, action);
+};
+
+export default rootReducer;
