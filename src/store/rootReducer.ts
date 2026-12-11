@@ -1,6 +1,7 @@
 import { combineReducers, UnknownAction } from '@reduxjs/toolkit';
 
 import authReducer, { forgetPinSuccess, logoutSuccess } from './authSlice';
+import dashboardReducer from './dashboardSlice';
 
 // Every teammate registers their slice here with ONE line, e.g.
 //   dashboard: dashboardReducer,   (Member 3)
@@ -9,6 +10,7 @@ import authReducer, { forgetPinSuccess, logoutSuccess } from './authSlice';
 //   native: nativeReducer,         (Member 6)
 const appReducer = combineReducers({
   auth: authReducer,
+  dashboard: dashboardReducer,
 });
 
 // On logout (or "Forgot PIN") the whole Redux state is thrown away,
