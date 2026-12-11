@@ -1,5 +1,8 @@
+import { Ionicons } from '@expo/vector-icons';
 import { isValidPin } from '@/business/auth';
 import { SecureInput } from '@/components/SecureInput';
+import { Brand } from '@/constants/brand';
+import { useAppColors } from '@/hooks/use-app-colors';
 import { usePreferences } from '@/hooks/use-preferences';
 import { notify } from '@/services/notifications';
 import {
@@ -15,6 +18,8 @@ import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
+const PIN_SLOTS = 6;
+
 function showMessage(title: string, message: string) {
   if (Platform.OS === 'web') {
     window.alert(`${title}\n${message}`);
@@ -28,6 +33,7 @@ export default function Login() {
   const dispatch = useAppDispatch();
   const auth = useAppSelector((state) => state.auth);
   const { prefs } = usePreferences();
+  const c = useAppColors();
   const mode = auth.hasPin ? 'login' : 'setup';
 
   // useEffect: ask the saga whether a PIN already exists.
@@ -54,7 +60,7 @@ export default function Login() {
 
   function handleSubmit() {
     if (!isValidPin(pin)) {
-      showMessage('Invalid PIN', 'PIN must be 4–6 digits.');
+      showMessage('Invalid PIN', 'PIN must be 4 to 6 digits.');
       return;
     }
     dispatch(mode === 'setup' ? setupPinRequest(pin) : loginRequest(pin));
@@ -68,52 +74,113 @@ export default function Login() {
 
   if (!auth.initialized) {
     return (
-      <View style={styles.container}>
-        <ActivityIndicator size="large" color="#2563eb" />
+      <View style={[styles.screen, { backgroundColor: c.screen }]}>
+        <ActivityIndicator size="large" color={c.accent} />
       </View>
     );
   }
 
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>
-        {mode === 'setup' ? 'Create your PIN' : 'Enter your PIN'}
-      </Text>
-      <SecureInput value={pin} onChangeText={setPin} maxLength={6} />
-      <Pressable
-        style={[styles.button, auth.loading && styles.disabled]}
-        onPress={handleSubmit}
-        disabled={auth.loading}>
-        <Text style={styles.buttonText}>{mode === 'setup' ? 'Set PIN' : 'Login'}</Text>
-      </Pressable>
+    <View style={[styles.screen, { backgroundColor: c.screen }]}>
+      <View style={styles.panel}>
+        <View style={styles.brand}>
+          <View style={styles.logo}>
+            <Ionicons name="shield-checkmark" size={34} color={Brand.gold} />
+          </View>
+          <Text style={[styles.wordmark, { color: c.text }]}>
+            Secure Student <Text style={{ color: c.accent }}>Wallet</Text>
+          </Text>
+          <Text style={[styles.subtitle, { color: c.muted }]}>
+            {mode === 'setup' ? 'Create a 4 to 6 digit PIN to protect your wallet' : 'Welcome back. Enter your PIN'}
+          </Text>
+        </View>
 
-      {/* Only shows when Biometric login is ON in Preferences */}
-      {mode === 'login' && prefs.biometricEnabled && (
-        <Pressable
-          style={[styles.bioButton, auth.loading && styles.disabled]}
-          onPress={() => dispatch(biometricLoginRequest())}
-          disabled={auth.loading}>
-          <Text style={styles.bioText}>Use fingerprint / Face ID</Text>
-        </Pressable>
-      )}
+        <View style={[styles.card, { backgroundColor: c.card, borderColor: c.border }]}>
+          <View style={styles.dots}>
+            {Array.from({ length: PIN_SLOTS }).map((_, i) => (
+              <View
+                key={i}
+                style={[
+                  styles.dot,
+                  { borderColor: i < pin.length ? Brand.gold : c.border },
+                  i < pin.length && { backgroundColor: Brand.gold },
+                ]}
+              />
+            ))}
+          </View>
 
-      {mode === 'login' && (
-        <Pressable style={styles.linkButton} onPress={handleReset} disabled={auth.loading}>
-          <Text style={styles.linkText}>Forgot PIN? Create a new one</Text>
-        </Pressable>
-      )}
+          <SecureInput value={pin} onChangeText={setPin} maxLength={PIN_SLOTS} />
+
+          <Pressable
+            style={[styles.button, { backgroundColor: Brand.gold }, auth.loading && styles.disabled]}
+            onPress={handleSubmit}
+            disabled={auth.loading}>
+            <Text style={[styles.buttonText, { color: Brand.navyDark }]}>
+              {mode === 'setup' ? 'Set PIN' : 'Log in'}
+            </Text>
+          </Pressable>
+
+          {/* Only shows when Biometric login is ON in Preferences */}
+          {mode === 'login' && prefs.biometricEnabled && (
+            <Pressable
+              style={[styles.button, styles.outline, { borderColor: c.border }, auth.loading && styles.disabled]}
+              onPress={() => dispatch(biometricLoginRequest())}
+              disabled={auth.loading}>
+              <Ionicons name="finger-print" size={20} color={c.accent} />
+              <Text style={[styles.buttonText, { color: c.text }]}>Use fingerprint / Face ID</Text>
+            </Pressable>
+          )}
+        </View>
+
+        {mode === 'login' && (
+          <Pressable style={styles.linkButton} onPress={handleReset} disabled={auth.loading}>
+            <Text style={[styles.linkText, { color: c.accent }]}>Forgot PIN? Create a new one</Text>
+          </Pressable>
+        )}
+
+        <View style={styles.footer}>
+          <Ionicons name="lock-closed-outline" size={12} color={c.muted} />
+          <Text style={[styles.footerText, { color: c.muted }]}>Protected with SecureStore</Text>
+        </View>
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24, gap: 16 },
-  title: { fontSize: 20, fontWeight: '600' },
-  button: { backgroundColor: '#2563eb', padding: 14, borderRadius: 8, width: '100%' },
-  buttonText: { color: 'white', textAlign: 'center', fontWeight: '600' },
-  bioButton: { padding: 14, borderRadius: 8, width: '100%', borderWidth: 1, borderColor: '#2563eb' },
-  bioText: { color: '#2563eb', textAlign: 'center', fontWeight: '600' },
-  linkButton: { padding: 8 },
-  linkText: { color: '#2563eb', textAlign: 'center', fontSize: 13 },
+  screen: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24 },
+  panel: { width: '100%', maxWidth: 420, gap: 18 },
+  brand: { alignItems: 'center', gap: 10 },
+  logo: {
+    width: 72,
+    height: 72,
+    borderRadius: 22,
+    backgroundColor: Brand.navy,
+    borderWidth: 1.5,
+    borderColor: 'rgba(245,168,0,0.5)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 6,
+  },
+  wordmark: { fontSize: 26, fontWeight: '800', textAlign: 'center', letterSpacing: -0.3 },
+  subtitle: { fontSize: 14, textAlign: 'center' },
+  card: { borderRadius: 24, borderWidth: 1, padding: 20, gap: 14 },
+  dots: { flexDirection: 'row', justifyContent: 'center', gap: 12, marginBottom: 4 },
+  dot: { width: 14, height: 14, borderRadius: 7, borderWidth: 2 },
+  button: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 15,
+    borderRadius: 14,
+    width: '100%',
+  },
+  outline: { backgroundColor: 'transparent', borderWidth: 1.5 },
+  buttonText: { textAlign: 'center', fontWeight: '800', fontSize: 15 },
+  linkButton: { padding: 6 },
+  linkText: { textAlign: 'center', fontSize: 14, fontWeight: '700' },
+  footer: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6 },
+  footerText: { fontSize: 12 },
   disabled: { opacity: 0.6 },
 });

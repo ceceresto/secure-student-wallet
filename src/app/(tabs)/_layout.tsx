@@ -1,12 +1,12 @@
+import { Ionicons } from '@expo/vector-icons';
 import { Tabs, usePathname } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Text } from 'react-native';
 
 import { getProfile } from '@/business/profileStorage';
 import { UserHeader } from '@/components/user-header';
 import { useAppColors } from '@/hooks/use-app-colors';
-import { useTheme } from '@/hooks/use-theme';
 
+type IconName = keyof typeof Ionicons.glyphMap;
 const DEFAULT_NAME = 'Student';
 
 // Shows the name saved on the Profile tab. It reloads whenever the user
@@ -24,59 +24,55 @@ function TabHeader({ title }: { title?: string }) {
   return <UserHeader name={name} subtitle={title} withSafeArea />;
 }
 
-function TabIcon({ symbol, focused }: { symbol: string; focused: boolean }) {
-  return <Text style={{ fontSize: 22, opacity: focused ? 1 : 0.45 }}>{symbol}</Text>;
+function tabIcon(on: IconName, off: IconName) {
+  return ({ focused, color }: { focused: boolean; color: string }) => (
+    <Ionicons name={focused ? on : off} size={22} color={color} />
+  );
 }
 
 export default function TabsLayout() {
-  const theme = useTheme();
-  const colors = useAppColors();
+  const c = useAppColors();
 
   return (
     <Tabs
       screenOptions={{
-        tabBarActiveTintColor: theme.primary,
-           tabBarInactiveTintColor: colors.muted,
-        tabBarLabelStyle: { fontSize: 12, fontWeight: '600' },
+        tabBarActiveTintColor: c.accent,
+        tabBarInactiveTintColor: c.muted,
+        tabBarLabelStyle: { fontSize: 11, fontWeight: '700' },
         tabBarStyle: {
-           backgroundColor: colors.card,
+          position: 'absolute',
+          marginHorizontal: 16,
+          bottom: 14,
+          borderRadius: 22,
           borderTopWidth: 0,
-          elevation: 12,
+          borderWidth: 1,
+          borderColor: c.border,
+          backgroundColor: c.tabBar,
+          paddingTop: 6,
+          elevation: 10,
           shadowColor: '#000000',
-          shadowOpacity: 0.08,
-          shadowRadius: 12,
-          shadowOffset: { width: 0, height: -4 },
+          shadowOpacity: c.dark ? 0.4 : 0.08,
+          shadowRadius: 16,
+          shadowOffset: { width: 0, height: 6 },
         },
-        sceneStyle: { backgroundColor: colors.screen },
+        sceneStyle: { backgroundColor: c.screen, paddingBottom: 96 },
         header: ({ options }) => <TabHeader title={options.title} />,
       }}>
       <Tabs.Screen
         name="dashboard"
-        options={{
-          title: 'Dashboard',
-          tabBarIcon: ({ focused }) => <TabIcon symbol="🏠" focused={focused} />,
-        }}
+        options={{ title: 'Dashboard', tabBarIcon: tabIcon('home', 'home-outline') }}
       />
       <Tabs.Screen
         name="profile"
-        options={{
-          title: 'Profile',
-          tabBarIcon: ({ focused }) => <TabIcon symbol="👤" focused={focused} />,
-        }}
+        options={{ title: 'Profile', tabBarIcon: tabIcon('person', 'person-outline') }}
       />
       <Tabs.Screen
         name="preferences"
-        options={{
-          title: 'Preferences',
-          tabBarIcon: ({ focused }) => <TabIcon symbol="⚙️" focused={focused} />,
-        }}
+        options={{ title: 'Preferences', tabBarIcon: tabIcon('settings', 'settings-outline') }}
       />
       <Tabs.Screen
         name="scan"
-        options={{
-          title: 'Scan',
-          tabBarIcon: ({ focused }) => <TabIcon symbol="📷" focused={focused} />,
-        }}
+        options={{ title: 'Scan', tabBarIcon: tabIcon('scan', 'scan-outline') }}
       />
     </Tabs>
   );
