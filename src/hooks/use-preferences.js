@@ -1,59 +1,25 @@
-import { createContext, useContext, useEffect, useState } from 'react';
-import {
-    DEFAULT_PREFERENCES,
-    loadPreferences,
-    savePreferences,
-} from '../services/preferencesStorage';
+import { useEffect } from 'react';
+import { preferencesActions } from '../reducers/preferencesReducer';
+import { loadPreferences } from '../services/preferencesStorage';
+import { useAppDispatch, useAppSelector } from '../store/hooks';
 
-// TYPES: tells TypeScript what the context contains
-/**
- * @typedef {{
- *   biometricEnabled: boolean,
- *   notificationsEnabled: boolean,
- *   hideBalance: boolean,
- *   darkMode: boolean
- * }} Preferences
- *
- * @typedef {{
- *   prefs: Preferences,
- *   setPref: (key: keyof Preferences, value: boolean) => void
- * }} PreferencesContextType
- */
-
-// TYPES
-/** @type {import('react').Context<PreferencesContextType>} */
-const PreferencesContext = createContext({
-  prefs: DEFAULT_PREFERENCES,
-  setPref: () => {},
-});
-
-// TYPES
-/** @param {{ children: import('react').ReactNode }} props */
 export function PreferencesProvider({ children }) {
-  const [prefs, setPrefs] = useState(DEFAULT_PREFERENCES);
-  const [loaded, setLoaded] = useState(false);
+  const dispatch = useAppDispatch();
 
-  // Load saved preferences once when the app starts
   useEffect(() => {
-    loadPreferences().then((saved) => {
-      setPrefs(saved);
-      setLoaded(true);
-    });
-  }, []);
+    loadPreferences().then((cached) => dispatch(preferencesActions.cacheLoaded(cached)));
+    dispatch(preferencesActions.fetchRequested());
+  }, [dispatch]);
 
-  // Save whenever preferences change (only after the first load finishes)
-  useEffect(() => {
-    if (loaded) savePreferences(prefs);
-  }, [prefs, loaded]);
-
-  const setPref = (key, value) =>
-    setPrefs((prev) => ({ ...prev, [key]: value }));
-
-  return (
-    <PreferencesContext.Provider value={{ prefs, setPref }}>
-      {children}
-    </PreferencesContext.Provider>
-  );
+  return children;
 }
 
-export const usePreferences = () => useContext(PreferencesContext);
+export function usePreferences() {
+  const dispatch = useAppDispatch();
+  const prefs = useAppSelector((s) => s.preferences.prefs);
+
+  const setPref = (key, value) =>
+    dispatch(preferencesActions.saveRequested({ ...prefs, [key]: value }));
+
+  return { prefs, setPref };
+}

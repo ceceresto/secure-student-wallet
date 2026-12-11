@@ -1,7 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useAppColors } from '@/hooks/use-app-colors';
-import { useTheme } from '@/hooks/use-theme';
 
 export type ErrorMessageProps = {
   /** What went wrong, in plain words. */
@@ -11,15 +10,14 @@ export type ErrorMessageProps = {
 };
 
 export function ErrorMessage({ message, onRetry }: ErrorMessageProps) {
-  const theme = useTheme();
-  const colors = useAppColors();
+  const c = useAppColors();
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.card }]}>
-      <Text style={[styles.message, { color: colors.text }]}>{message}</Text>
+    <View style={[styles.container, { backgroundColor: c.card, borderColor: c.border, borderLeftColor: c.danger }]}>
+      <Text style={[styles.message, { color: c.text }]}>{message}</Text>
       {onRetry ? (
-        <Pressable style={[styles.button, { backgroundColor: theme.primary }]} onPress={onRetry}>
-          <Text style={styles.buttonText}>Try again</Text>
+        <Pressable style={[styles.button, { backgroundColor: c.primary }]} onPress={onRetry}>
+          <Text style={[styles.buttonText, { color: c.onPrimary }]}>Try again</Text>
         </Pressable>
       ) : null}
     </View>
@@ -27,24 +25,8 @@ export function ErrorMessage({ message, onRetry }: ErrorMessageProps) {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    gap: 12,
-    padding: 16,
-    borderRadius: 12,
-    borderLeftWidth: 4,
-    borderLeftColor: '#dc2626',
-  },
-  message: {
-    fontSize: 14,
-  },
-  button: {
-    alignSelf: 'flex-start',
-    paddingVertical: 8,
-    paddingHorizontal: 16,
-    borderRadius: 8,
-  },
-  buttonText: {
-    color: '#ffffff',
-    fontWeight: '600',
-  },
+  container: { gap: 12, padding: 16, borderRadius: 16, borderWidth: 1, borderLeftWidth: 4 },
+  message: { fontSize: 14 },
+  button: { alignSelf: 'flex-start', paddingVertical: 8, paddingHorizontal: 16, borderRadius: 10 },
+  buttonText: { fontWeight: '700' },
 });
