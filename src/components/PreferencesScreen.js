@@ -1,16 +1,33 @@
+import { useEffect } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useAppColors } from '../hooks/use-app-colors';
 import { usePreferences } from '../hooks/use-preferences';
+import { preferencesActions } from '../reducers/preferencesReducer';
+import { useAppDispatch, useAppSelector } from '../store/hooks';
 import SettingItem from './SettingItem';
+
 
 export default function PreferencesScreen() {
   const { prefs, setPref } = usePreferences();
   const c = useAppColors();
+  const dispatch = useAppDispatch();
+  const { loading, error } = useAppSelector((s) => s.preferences);
+
+  useEffect(() => {
+    dispatch(preferencesActions.fetchRequested());
+  }, [dispatch]);
 
   const toggle = (key) => (value) => setPref(key, value);
 
   return (
     <ScrollView style={{ backgroundColor: c.screen }} contentContainerStyle={styles.content}>
+      {loading && <LoadingIndicator message="Syncing preferences..." />}
+      {error && (
+        <ErrorMessage
+          message={error}
+          onRetry={() => dispatch(preferencesActions.fetchRequested())}
+        />
+      )}
       <Text style={[styles.section, { color: c.muted }]}>Security</Text>
       <View style={[styles.group, { backgroundColor: c.card, borderColor: c.border }]}>
         <SettingItem
