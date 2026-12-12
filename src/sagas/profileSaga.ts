@@ -1,9 +1,9 @@
 import { call, put, takeLatest } from 'redux-saga/effects';
 import {
   ProfileData,
+  saveProfile as cacheProfile,
   deleteProfile as clearCachedProfile,
   getProfile as getCachedProfile,
-  saveProfile as cacheProfile,
 } from '../business/profileStorage';
 import {
   DELETE_PROFILE_REQUEST,
@@ -17,14 +17,13 @@ import {
   saveProfileRequest,
   saveProfileSuccess,
 } from '../reducers/profileReducer';
-import { deleteProfileRemote, fetchProfileRemote, getUserId, saveProfileRemote } from '../services/profileService';
+import { fetchProfile, removeProfile, upsertProfile } from '../services/profileService';
 
 const messageOf = (e: unknown) => (e as { message?: string })?.message ?? 'Something went wrong';
 
 function* fetchProfileSaga() {
   try {
-    const userId: string = yield call(getUserId);
-    const profile: ProfileData | null = yield call(fetchProfileRemote, userId);
+    const profile: ProfileData | null = yield call(fetchProfile);
     if (profile) {
       yield call(cacheProfile, profile); // keep the local cache in sync
     } else {
@@ -44,8 +43,8 @@ function* fetchProfileSaga() {
 
 function* saveProfileSaga(action: ReturnType<typeof saveProfileRequest>) {
   try {
-    const userId: string = yield call(getUserId);
-    const saved: ProfileData = yield call(saveProfileRemote, userId, action.payload);
+    yield call(upsertProfile, action.payload);
+    const saved: ProfileData = action.payload;
     yield call(cacheProfile, saved);
     yield put(saveProfileSuccess(saved));
   } catch (e) {
@@ -55,8 +54,7 @@ function* saveProfileSaga(action: ReturnType<typeof saveProfileRequest>) {
 
 function* deleteProfileSaga() {
   try {
-    const userId: string = yield call(getUserId);
-    yield call(deleteProfileRemote, userId);
+    yield call(removeProfile);
     yield call(clearCachedProfile);
     yield put(deleteProfileSuccess());
   } catch (e) {
