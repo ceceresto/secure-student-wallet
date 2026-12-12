@@ -1,73 +1,76 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useState } from 'react';
-import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'; // VALIDATION (added Alert, Platform)
-import { ProfileData, deleteProfile, getProfile, saveProfile } from '../../business/profileStorage';
-import { validateProfile } from '../../business/validation'; // VALIDATION
-import ProfileCard from '../../components/ProfileCard';
-import { Brand } from '../../constants/brand';
-import { useAppColors } from '../../hooks/use-app-colors'; // DARK MODE
+import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
-// VALIDATION: Alert.alert does nothing on web, so use window.alert there
+import { validateProfile } from '@/business/validation'; // VALIDATION
+import ProfileCard from '@/components/ProfileCard';
+import { Brand } from '@/constants/brand';
+import { useAppColors } from '@/hooks/use-app-colors'; // DARK MODE
+import {
+  deleteProfileRequest,
+  fetchProfileRequest,
+  saveProfileRequest,
+} from '@/reducers/profileReducer';
+import { useAppDispatch, useAppSelector } from '@/store/hooks';
+
+// Alert.alert does nothing on web, so use window.alert there
 function showMessage(title: string, message: string) {
   if (Platform.OS === 'web') {
     window.alert(`${title}\n${message}`);
   } else {
     Alert.alert(title, message);
   }
-}   
+}
 
 export default function Profile() {
-  const [profile, setProfile] = useState<ProfileData | null>(null);
+  // useState: only the form fields live here; the saved profile lives in Redux
   const [name, setName] = useState('');
   const [course, setCourse] = useState('');
   const [year, setYear] = useState('');
   const colors = useAppColors(); // DARK MODE
+  const dispatch = useAppDispatch();
+  const { profile, loading, error } = useAppSelector((state) => state.profile);
 
+  // useEffect: load the profile from Supabase when the screen opens
   useEffect(() => {
-    loadProfile();
-  }, []);
+    dispatch(fetchProfileRequest());
+  }, [dispatch]);
 
-  async function loadProfile() {
-    const data = await getProfile();
-    if (data) {
-      setProfile(data);
-      setName(data.name);
-      setCourse(data.course);
-      setYear(data.year);
+  // useEffect: whenever Redux has a new saved profile, fill the form with it
+  useEffect(() => {
+    if (profile) {
+      setName(profile.name);
+      setCourse(profile.course);
+      setYear(profile.year);
+    } else {
+      setName('');
+      setCourse('');
+      setYear('');
     }
-  }
+  }, [profile]);
 
-  async function handleSave() {
-    // VALIDATION: stricter profile rules from the business layer
+  function handleSave() {
     const result = validateProfile({ name, course, year });
     if (!result.valid) {
       showMessage('Check your info', Object.values(result.errors).join('\n'));
       return;
     }
-
-    const data = { name: name.trim(), course: course.trim(), year: year.trim() }; // VALIDATION (trimmed)
-    await saveProfile(data);
-    setProfile(data);
+    // Redux -> profileSaga -> profileService -> Supabase
+    dispatch(saveProfileRequest({ name: name.trim(), course: course.trim(), year: year.trim() }));
   }
 
-  async function handleDelete() {
-    // DELETE CHECK: nothing saved, so there is nothing to delete
+  function handleDelete() {
     if (!profile) {
       showMessage('Nothing to delete', 'There is no saved profile to delete.');
       return;
     }
-
-    await deleteProfile();
-    setProfile(null);
-    setName('');
-    setCourse('');
-    setYear('');
+    dispatch(deleteProfileRequest());
   }
 
   const inputStyle = [
     styles.input,
     { borderColor: colors.inputBorder, backgroundColor: colors.inputBackground, color: colors.inputText },
-  ]; // DARK MODE
+  ];
 
   return (
     <ScrollView style={{ backgroundColor: colors.background }} contentContainerStyle={styles.container}>
@@ -87,37 +90,46 @@ export default function Profile() {
 
         <Text style={[styles.label, { color: colors.label }]}>Name</Text>
         <TextInput
-          style={inputStyle} // DARK MODE
+          style={inputStyle}
           placeholder="Enter your name"
-          placeholderTextColor={colors.placeholder} // DARK MODE
+          placeholderTextColor={colors.placeholder}
           value={name}
           onChangeText={setName}
         />
 
         <Text style={[styles.label, { color: colors.label }]}>Course</Text>
         <TextInput
-          style={inputStyle} // DARK MODE
+          style={inputStyle}
           placeholder="Enter your course"
-          placeholderTextColor={colors.placeholder} // DARK MODE
+          placeholderTextColor={colors.placeholder}
           value={course}
           onChangeText={setCourse}
         />
 
         <Text style={[styles.label, { color: colors.label }]}>Year</Text>
         <TextInput
-          style={inputStyle} // DARK MODE
+          style={inputStyle}
           placeholder="Enter your year level"
-          placeholderTextColor={colors.placeholder} // DARK MODE
+          placeholderTextColor={colors.placeholder}
           value={year}
           onChangeText={setYear}
         />
 
+        {error ? <Text style={[styles.error, { color: colors.danger }]}>{error}</Text> : null}
+        <Text style={[styles.status, { color: colors.muted }]}>{loading ? 'Syncing…' : ' '}</Text>
+
         <View style={styles.buttons}>
-          <Pressable style={[styles.button, { backgroundColor: Brand.gold }]} onPress={handleSave}>
+          <Pressable
+            style={[styles.button, { backgroundColor: Brand.gold }, loading && styles.disabled]}
+            onPress={handleSave}
+            disabled={loading}>
             <Ionicons name="save-outline" size={18} color={Brand.navyDark} />
             <Text style={[styles.buttonText, { color: Brand.navyDark }]}>Save</Text>
           </Pressable>
-          <Pressable style={[styles.button, styles.outline, { borderColor: colors.danger }]} onPress={handleDelete}>
+          <Pressable
+            style={[styles.button, styles.outline, { borderColor: colors.danger }, loading && styles.disabled]}
+            onPress={handleDelete}
+            disabled={loading}>
             <Ionicons name="trash-outline" size={18} color={colors.danger} />
             <Text style={[styles.buttonText, { color: colors.danger }]}>Delete</Text>
           </Pressable>
@@ -128,7 +140,7 @@ export default function Profile() {
 }
 
 const styles = StyleSheet.create({
-  container: { padding: 20, paddingTop: 8, gap: 16 },
+  container: { padding: 20, paddingTop: 8, paddingBottom: 110, gap: 16 },
   empty: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -149,6 +161,8 @@ const styles = StyleSheet.create({
   },
   label: { fontSize: 13, fontWeight: '700', marginBottom: 6 },
   input: { borderWidth: 1.5, borderRadius: 12, padding: 12, fontSize: 15, marginBottom: 14 },
+  error: { fontSize: 13, fontWeight: '600', marginBottom: 4 },
+  status: { fontSize: 12, fontWeight: '600', marginBottom: 6 },
   buttons: { flexDirection: 'row', gap: 10, marginTop: 4 },
   button: {
     flex: 1,
@@ -161,4 +175,5 @@ const styles = StyleSheet.create({
   },
   outline: { backgroundColor: 'transparent', borderWidth: 1.5 },
   buttonText: { fontWeight: '800', fontSize: 15 },
+  disabled: { opacity: 0.6 },
 });
