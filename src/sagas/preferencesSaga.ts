@@ -4,7 +4,12 @@ import { call, put, takeEvery, takeLatest } from 'redux-saga/effects';
 import { preferencesActions } from '@/reducers/preferencesReducer';
 import { fetchPreferences, upsertPreferences, type Preferences } from '@/services/preferencesService';
 import { savePreferences } from '@/services/preferencesStorage';
-import { errorMessage } from '@/utils/errorMessage';
+
+function errorMessage(e: unknown): string {
+  if (e instanceof Error) return e.message;
+  if (typeof e === 'string') return e;
+  return 'Something went wrong. Please try again.';
+}
 
 function* fetchWorker() {
   try {

@@ -77,7 +77,7 @@ export default function Profile() {
         <View style={[styles.empty, { borderColor: colors.border }]}>
           <Ionicons name="person-add-outline" size={22} color={colors.accent} />
           <Text style={[styles.emptyText, { color: colors.muted }]}>
-            No profile yet. Fill in your details below or use Scan.
+            No profile yet. Fill in your details below.
           </Text>
         </View>
       )}
