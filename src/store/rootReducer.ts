@@ -1,5 +1,6 @@
 import { combineReducers, UnknownAction } from '@reduxjs/toolkit';
 
+import preferencesReducer from '@/reducers/preferencesReducer';
 import authReducer, { forgetPinSuccess, logoutSuccess } from './authSlice';
 import dashboardReducer from './dashboardSlice';
 
@@ -11,6 +12,7 @@ import dashboardReducer from './dashboardSlice';
 const appReducer = combineReducers({
   auth: authReducer,
   dashboard: dashboardReducer,
+  preferences: preferencesReducer,
 });
 
 // On logout (or "Forgot PIN") the whole Redux state is thrown away,

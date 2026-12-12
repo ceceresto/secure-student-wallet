@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Tabs, usePathname } from 'expo-router';
 import { useEffect, useState } from 'react';
+import type { ColorValue } from 'react-native';
 
 import { getProfile } from '@/business/profileStorage';
 import { UserHeader } from '@/components/user-header';
@@ -25,7 +26,7 @@ function TabHeader({ title }: { title?: string }) {
 }
 
 function tabIcon(on: IconName, off: IconName) {
-  return ({ focused, color }: { focused: boolean; color: string }) => (
+  return ({ focused, color }: { focused: boolean; color: ColorValue }) => (
     <Ionicons name={focused ? on : off} size={22} color={color} />
   );
 }
